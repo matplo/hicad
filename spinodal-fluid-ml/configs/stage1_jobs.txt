@@ -1,0 +1,9 @@
+# Stage 1, batch A (retained runs; executed with --threads 2, six jobs in parallel; see RESULTS.md for the metric note)
+unpaired --compare maxwell --view detectable --eps-sw 2 --seeds 1 2 3
+shuffled --compare maxwell --view detectable --eps-sw 2 --seeds 1 2 3
+paired --compare maxwell --view detectable --eps-sw 2 --seeds 1 2 3
+paired --compare crossover --view detectable --eps-sw 2 --seeds 1 2 3
+unpaired --compare maxwell --view detectable --eps-sw 4 --seeds 1 2 3
+shuffled --compare maxwell --view detectable --eps-sw 4 --seeds 1 2 3
+paired --compare maxwell --view detectable --eps-sw 4 --seeds 1
+paired --compare crossover --view detectable --eps-sw 4 --seeds 1

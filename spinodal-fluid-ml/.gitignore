@@ -6,3 +6,6 @@ runs/
 *.pt
 *.ckpt
 __pycache__/
+.pytest_cache/
+*.pyc
+data/cache/
