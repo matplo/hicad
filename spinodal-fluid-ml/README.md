@@ -32,15 +32,29 @@ Splits by initial state only (grouped k-fold for the pilot); never use `origin`,
 negative controls (shuffled labels, Maxwell vs Maxwell) must give 50%, positive controls (injected clumps, coordinate space) must give > 50% before
 any physics statement; report accuracy versus the number of events combined.
 
-## Planned layout
+## Layout
 ```
 spinodal-fluid-ml/
-  data/            # local only: pilot_s1/*.h5, exports for OmniLearned
-  sfml/            # loader for the generator's HDF5, views and acceptance, exports, controls
-  configs/         # one JSON per study (task, view, eps_sw, model, seeds)
-  runs/            # local only: training outputs, evaluate .npz, figures
-  RESULTS.md       # numbers with uncertainties, per milestone
+  sfdata.py          # standalone reader of the generator's HDF5 (schema v1)
+  sfml/              # stage 1 package (exists)
+    io.py            #   load samples via sfdata into flat arrays (views all / detectable), origin never loaded; detectable mask for modified events
+    folds.py         #   grouped k-fold by state_id (test fold j, validation fold j+1, training the rest) and a disjointness check
+    convert.py       #   samples -> omni-wflow PET2 input [eta, phi, log pT, log E] (shuffled order), augmentation (rotation, eta flip, order)
+    controls.py      #   label permutation; injected-clump control that MOVES existing protons (no particles added, B and Q unchanged)
+    baselines.py     #   proton / pion counts and proton-pair counts at small q_inv (ideal PID)
+    learn.py         #   short training loops around omni-wflow's EventPET: per-event classifier and paired (Siamese) diagnostic
+    metrics.py       #   per-fold AUC, bootstrap over initial states within folds, accuracy
+  run_stage1.py      # tasks: unpaired | shuffled | paired | inject  (one JSON + out-of-fold score .npz per run)
+  summarize_stage1.py# tables (markdown) and figures from the run JSONs
+  configs/           # job lists of the executed stage-1 campaign
+  tests/             # pytest: counts vs event table, permutation invariance, grouped folds, injected-clump closure
+  figures/           # PNG figures referenced in RESULTS.md
+  RESULTS.md         # stage-1 numbers with uncertainties, interpretation, plan for stage 2
+  data/              # local only: pilot_s1/*.h5, data/cache/*.npz
+  runs/              # local only: run JSONs, scores, logs
 ```
+Environment: Python with `torch`, `omnilearned==0.2.0`, `h5py`, `scikit-learn`, `matplotlib`, `pytest` (as in `../omni-wflow/requirements.txt`).
+Run from this directory: `PYTHONPATH=. python -m pytest -q tests` and `PYTHONPATH=. python run_stage1.py --help`.
 
 ## Order of work
 1. Loader and views for the pilot files; check particle counts against the event table.
