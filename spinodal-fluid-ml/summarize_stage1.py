@@ -18,7 +18,12 @@ COLOR = {"PET2": "#1b4f9c", "count_pair": "#d9822b", "proton_count": "#7f7f7f"}
 
 
 def load(runs):
-    R = [json.load(open(f)) | {"file": Path(f).stem} for f in sorted(glob.glob(str(Path(runs) / "*.json")))]
+    R = []
+    for f in sorted(glob.glob(str(Path(runs) / "*.json"))):
+        with open(f, "r", encoding="utf-8") as fh:
+            r = json.load(fh)
+        r["file"] = Path(f).stem
+        R.append(r)
     return [r for r in R if "task" in r]
 
 
