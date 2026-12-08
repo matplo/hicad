@@ -20,6 +20,8 @@ generator. For the injected-signal control, **move existing protons** into clump
 exactly, and an added clump is found trivially by a proton-count baseline.
 
 ## Data
+**On Perlmutter (all users):** datasets, environments and builds — [PERLMUTTER.md](PERLMUTTER.md); file format — [DATA.md](DATA.md).
+
 - Input: spinodal-fluid dataset files (HDF5 schema v1, `tools/pipeline/dataset.py` in the generator): per sample the final particles
   (p_x, p_y, p_z, E, PDG, charge, baryon number, origin) and an event table (initial state, EoS, ε_sw, sample, truth moments).
 - Pilot S1 (3 A GeV central, 100 initial states × {two-phase, Maxwell, crossover} × ε_sw = 2, 3, 4 ε_s, 5 samples per unit, SMASH afterburner;

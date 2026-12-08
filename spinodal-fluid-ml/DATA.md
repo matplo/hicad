@@ -25,7 +25,7 @@ Physics questions: (a) first order vs crossover (`table_two_phase` vs `table_cro
 | pilot S1 | 3 A GeV central, 100 initial states × 3 EoS × ε_sw ∈ {2, 3, 4}, K = 5 | 4 500 | 49 MB (10 files) |
 | `e3_central_1000x3_sw2_4` | 3 A GeV central, 1 000 initial states × 3 EoS × ε_sw ∈ {2, 4}, K = 5 (produced on NERSC Perlmutter, 2026-12-05) | 30 000 | ≈ 0.3 GB (20 files) |
 
-Both are on NERSC CFS in the alice project area (path on request); each directory has a `SHA256SUMS`. One file holds all samples of a block of
+Both are on NERSC Perlmutter, readable by every Perlmutter user — paths, software and quick start: [PERLMUTTER.md](PERLMUTTER.md). Each dataset directory has a `SHA256SUMS`. One file holds all samples of a block of
 consecutive initial states (`chunk_states`, 10 or 50), for every EoS and ε_sw.
 
 ## 3. File layout (HDF5, schema `spf_pipeline_dataset`, version 1)
