@@ -1,0 +1,7 @@
+# Stage 1, batch B (executed with --threads 3, six jobs in parallel)
+inject --sigma 0.05 --view detectable --eps-sw 2 --seeds 1 2 3
+inject --sigma 0.2 --view detectable --eps-sw 2 --seeds 1 2 3
+inject --sigma 0.05 --view detectable --eps-sw 4 --seeds 1 2 3
+inject --sigma 0.2 --view detectable --eps-sw 4 --seeds 1
+inject --sigma 0.05 --view all --eps-sw 2 --seeds 1
+unpaired --compare maxwell --view all --eps-sw 2 --seeds 1
