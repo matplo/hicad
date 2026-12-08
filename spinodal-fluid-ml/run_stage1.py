@@ -77,11 +77,10 @@ def make_pairs(st_rows, y, idx, rng, cap=None):
         if cap is not None and cap < len(combos):
             combos = [combos[c] for c in rng.choice(len(combos), cap, replace=False)]
         for p, q in combos:
-            if True:
-                flip = rng.random() < 0.5
-                pairs.append((q, p) if flip else (p, q))
-                lab.append(0 if flip else 1)
-                st.append(s)
+            flip = rng.random() < 0.5
+            pairs.append((q, p) if flip else (p, q))
+            lab.append(0 if flip else 1)
+            st.append(s)
     return np.array(pairs), np.array(lab), np.array(st)
 
 
