@@ -377,7 +377,7 @@ def test_launcher_requires_names(tmp_path):
 
 def test_shipped_job_lists_are_consistent():
     import re
-    for name, n_jobs in (("stage2_gate_jobs.txt", 12), ("stage2_bench_jobs.txt", 7)):
+    for name, n_jobs in (("stage2_gate_jobs.txt", 14), ("stage2_bench_jobs.txt", 7)):
         lines = [ln for ln in (ROOT / "configs" / name).read_text().splitlines() if ln.strip() and not ln.startswith("#")]
         assert len(lines) == n_jobs
         names = [re.search(r"--name (\S+)", ln).group(1) for ln in lines]
