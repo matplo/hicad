@@ -22,8 +22,20 @@ def auc_boot(y, s, states, n_boot=500, seed=0):
             continue
         aucs.append(roc_auc_score(y[m], s[m], sample_weight=w[m]))
         accs.append(np.average((s[m] > 0) == (y[m] == 1), weights=w[m]))
-    return dict(auc=auc, auc_se=float(np.std(aucs, ddof=1)), auc_lo95=float(np.quantile(aucs, .025)), auc_hi95=float(np.quantile(aucs, .975)),
-                acc=acc, acc_se=float(np.std(accs, ddof=1)), n=int(len(y)), n_states=int(len(np.unique(states))))
+
+    aucs = np.asarray(aucs, dtype=float)
+    accs = np.asarray(accs, dtype=float)
+
+    return dict(
+        auc=auc,
+        auc_se=float(aucs.std(ddof=1)) if len(aucs) > 1 else float("nan"),
+        auc_lo95=float(np.quantile(aucs, 0.025)) if len(aucs) else float("nan"),
+        auc_hi95=float(np.quantile(aucs, 0.975)) if len(aucs) else float("nan"),
+        acc=acc,
+        acc_se=float(accs.std(ddof=1)) if len(accs) > 1 else float("nan"),
+        n=int(len(y)),
+        n_states=int(len(np.unique(states))),
+    )
 
 
 def summarize(values):
