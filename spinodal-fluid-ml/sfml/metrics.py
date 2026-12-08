@@ -49,7 +49,13 @@ def fold_auc(y, s, states, fold, n_boot=500, seed=0):
     its uncertainty: standard error over folds, and a bootstrap that resamples initial states within each fold."""
     y, s, states, fold = map(np.asarray, (y, s, states, fold))
     folds_ = np.unique(fold)
-    per = [float(roc_auc_score(y[fold == j], s[fold == j])) for j in folds_]
+    per = []
+    for j in folds_:
+        m = fold == j
+        if len(np.unique(y[m])) < 2:
+            raise ValueError(f"fold_auc: fold {int(j)} has only one class in y; cannot compute ROC AUC")
+        per.append(float(roc_auc_score(y[m], s[m])))
+
     acc = float(np.mean((s > 0) == (y == 1)))
     rng = np.random.default_rng(seed)
     W = {j: state_weights(states[fold == j], n_boot, int(rng.integers(2**31))) for j in folds_}
@@ -65,7 +71,24 @@ def fold_auc(y, s, states, fold, n_boot=500, seed=0):
             a.append(roc_auc_score(y[m][k], s[m][k], sample_weight=w[k]))
             num += np.sum(w[k] * ((s[m][k] > 0) == (y[m][k] == 1)))
             den += w[k].sum()
-        boots.append(np.mean(a)); accs.append(num / den)
-    return dict(auc=float(np.mean(per)), auc_se=float(np.std(boots, ddof=1)), auc_lo95=float(np.quantile(boots, .025)),
-                auc_hi95=float(np.quantile(boots, .975)), fold_auc=per, fold_sem=float(np.std(per, ddof=1) / np.sqrt(len(per))),
-                acc=acc, acc_se=float(np.std(accs, ddof=1)), score_sd=float(np.std(s)), n=int(len(y)), n_states=int(len(np.unique(states))))
+        if not a or den == 0.0:
+            continue
+        boots.append(float(np.mean(a)))
+        accs.append(float(num / den))
+
+    boots = np.asarray(boots, dtype=float)
+    accs = np.asarray(accs, dtype=float)
+
+    return dict(
+        auc=float(np.mean(per)),
+        auc_se=float(boots.std(ddof=1)) if len(boots) > 1 else float("nan"),
+        auc_lo95=float(np.quantile(boots, 0.025)) if len(boots) else float("nan"),
+        auc_hi95=float(np.quantile(boots, 0.975)) if len(boots) else float("nan"),
+        fold_auc=per,
+        fold_sem=float(np.std(per, ddof=1) / np.sqrt(len(per))) if len(per) > 1 else float("nan"),
+        acc=acc,
+        acc_se=float(accs.std(ddof=1)) if len(accs) > 1 else float("nan"),
+        score_sd=float(np.std(s)),
+        n=int(len(y)),
+        n_states=int(len(np.unique(states))),
+    )
