@@ -16,7 +16,7 @@ from omni_wflow.model import EventPET, collate, device  # noqa: E402
 from omni_wflow.train import spec_for  # noqa: E402
 
 DEFAULT = dict(representation="ideal", model_size="compact", periodic_embedding=True, epochs=12, patience=3, batch=32, lr=7e-4,
-               threads=2, device="cpu", rotations=2)
+               weight_decay=0.01, threads=2, device="cpu", rotations=2)
 
 
 def make_model(cfg, seed):
@@ -43,7 +43,7 @@ def fit(X, train, val, cfg, seed, pairs=False):
     torch.set_num_threads(cfg["threads"])
     dev = device(cfg["device"])
     model = make_model(cfg, seed).to(dev)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=0.01)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg.get("weight_decay", DEFAULT["weight_decay"]))
     rng = np.random.default_rng(seed)
     best, best_state, bad, hist, t0 = np.inf, None, 0, [], time.perf_counter()
     for epoch in range(cfg["epochs"]):

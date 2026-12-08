@@ -141,7 +141,7 @@ def test_fit_runs_one_epoch():
     r = np.random.default_rng(0)
     X = [np.c_[r.normal(0, 1, (n, 1)), r.uniform(-np.pi, np.pi, (n, 1)), r.normal(0, 1, (n, 2))].astype(np.float32)
          for n in r.integers(20, 40, 16)]
-    rows, labels = np.arange(16), np.r_[np.zeros(8), np.ones(8)].astype(np.int64)
+    rows, labels = np.arange(16), np.tile([0, 1], 8).astype(np.int64)  # alternating, so train and val both contain both classes
     cfg = dict(learn.DEFAULT, epochs=1, threads=1, batch=8)
-    model, hist = learn.fit(X, (rows[:12], labels[:12]), (rows[12:], labels[np.r_[4:8, 12:16]][:4]), cfg, seed=0)
+    model, hist = learn.fit(X, (rows[:12], labels[:12]), (rows[12:], labels[12:]), cfg, seed=0)
     assert len(hist) == 1
