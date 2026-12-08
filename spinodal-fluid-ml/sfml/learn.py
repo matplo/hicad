@@ -43,6 +43,7 @@ def fit(X, train, val, cfg, seed, pairs=False):
     torch.set_num_threads(cfg["threads"])
     dev = device(cfg["device"])
     model = make_model(cfg, seed).to(dev)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=0.01)
     rng = np.random.default_rng(seed)
     best, best_state, bad, hist, t0 = np.inf, None, 0, [], time.perf_counter()
     for epoch in range(cfg["epochs"]):
