@@ -75,7 +75,7 @@ contains a V2 fp32 job for comparison; if `--amp` fails on the GPU drop it.
 ## Local smoke results (CPU, REDUCED pilot runs; an indication, not the gate result)
 Reductions with respect to the gate protocol: pilot data only (500 Maxwell samples from 100 initial states, ε_sw = 2, instead of 5 000 samples from 1 000 states);
 **6 epochs** instead of 12 (patience 3 not reached: validation loss was still falling in every run); **1 seed** instead of 3; f ∈ {0.05, 0.2}, σ = 0.05 only; the
-5 folds were run. The 100-state pilot gives ~20 states per fold, so per-fold AUCs are noisy (SEM below). V4 was not run as a gate (see timings).
+5 folds were run. The 100-state pilot gives ~20 states per fold, so per-fold AUCs are noisy (SEM below). V4 was not run as a gate (see timings). Shuffled-label controls: V0 and V3 only, 3 epochs, 1 seed (see below).
 
 AUC (mean of 5 per-fold AUCs ± SEM over folds):
 | model | parameters | CPU s/epoch | f = 0.05 | f = 0.2 | gate (f = 0.05) |
@@ -93,8 +93,13 @@ AUC (mean of 5 per-fold AUCs ± SEM over folds):
 Reading (provisional, one seed, 6 epochs, 20 states per fold): the species channels alone do nothing (V1 ≈ V0); the pair interaction helps strongly (V2, and V3 most
 at f = 0.05, where the proton-only cloud also halves the cost); the explicit k* bias (V5) is best at f = 0.2. No variant reaches the gate (GBDT − 0.03 = 0.931 at f = 0.05) in these
 reduced runs, but the gap at f = 0.05 closed from 0.42 (V0) to 0.10 (V3) and the training was not converged, so the gate must be decided on the GPU runs. The
-shuffled-label negative control was started for V0 and V3 (3 epochs) but **not completed** at the time of writing; the negative control is therefore **not run** locally
-(covered by the end-to-end test only, which checks that the code path runs).
+shuffled-label negative control finished after the numbers above were fixed (3 epochs, 1 seed, same rows and folds): V0 PET2 0.503 / 0.555 and V3 PET2 0.557 / 0.733
+at f = 0.05 / 0.2, the shuffled GBDTs 0.499 / 0.549 (pair counts) and 0.519 / 0.561 (proton count). **V3 is not at 0.5 for this single seed.** Check: an *untrained* V3
+network (seed 1, 2, 3, 4) scores the original vs the f = 0.2 sample with AUC 0.08, 0.93, 0.69, 0.11 — a randomly initialised point-cloud network responds strongly to the
+clump, with a seed-dependent sign, and with the same initial seed in all folds a short training on shuffled labels keeps that sign. So the single-seed shuffled control is not
+a valid "= 0.5" test for the interaction variants; it is only meaningful averaged over several seeds (the sign is random) — run the shuffled job with `--seeds 1 2 3 4 5`
+and report the seed-mean and the per-seed values (the summarizer averages over seeds; per-seed numbers are in the JSON). The signal curves are not affected: the labels fix the sign.
+This is a diagnosis from one untrained-model check and one shuffled run, not a tested fix.
 
 CPU timings: the smoke runs shared 16 cores (5 jobs × 3 threads, one epoch = 1 200 training + 400 validation events, ~275 particles per event, 170 for V3).
 A separate one-epoch timing batch (6 jobs × 3 threads at once, so more contended) gave V0 31.0, V1 32.0, V2 105.2, V3 51.1, V4-V2 280.6 (batch 16), V5 107.2 s/epoch. Use the GPU bench for planning.

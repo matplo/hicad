@@ -3,7 +3,8 @@
 # Every job also fits the pair-count and proton-count GBDTs on the same rows (the reference curve); V0 repeats the stage-1 model.
 # V4 takes the features of V2; once V1-V3 are known replace '--base V2' by the best of V1/V2/V3/V5. Batch 16 for V4 (pair bias memory ~ N^2 x 256).
 # sigma = 0.05 jobs first (they decide the gate). Remove --amp to train in fp32 (compare with the bench_V2_fp32 job first).
-# Negative control for the chosen variant: copy its line, add '--control shuffled' and a new --name.
+# Negative control for the chosen variant: copy its line, add '--control shuffled --seeds 1 2 3 4 5' and a new --name. Average over seeds: a single
+# seed need not give 0.5 (a random network responds to the clump with a seed-dependent sign; see STAGE2.md).
 --variant V0 --sigma 0.05 --data $SFML_DATA --amp --name gate_V0_sigma0.05
 --variant V1 --sigma 0.05 --data $SFML_DATA --amp --name gate_V1_sigma0.05
 --variant V2 --sigma 0.05 --data $SFML_DATA --amp --name gate_V2_sigma0.05
