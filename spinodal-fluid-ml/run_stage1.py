@@ -213,6 +213,8 @@ def main():
     p.add_argument("--n-boot", type=int, default=500)
     p.add_argument("--out", default=str(HERE / "runs/stage1"))
     a = p.parse_args()
+    if a.task == "inject" and a.twins_per_row > len(a.f_train):
+        p.error("--twins-per-row must be <= len(--f-train) when task=inject")
     cfg = dict(learn.DEFAULT, epochs=a.epochs, threads=a.threads)
     t0 = time.perf_counter()
     S = io.load(io.files(a.data), a.view, cache=HERE / "data/cache" / ("%s_%s.npz" % (a.tag, a.view)))
