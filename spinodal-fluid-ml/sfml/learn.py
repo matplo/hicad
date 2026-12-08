@@ -38,10 +38,11 @@ def _score(model, xs, dev):
 def fit(X, train, val, cfg, seed, pairs=False):
     """Train on ``train`` = (rows, labels) and select on ``val`` = (rows, labels); rows index the feature list X (pair rows (a, b) when
     pairs=True; label 1 means a is the positive class). Returns (model, history)."""
+    if cfg.get("epochs", 0) < 1:
+        raise ValueError("cfg['epochs'] must be >= 1")
     torch.set_num_threads(cfg["threads"])
     dev = device(cfg["device"])
     model = make_model(cfg, seed).to(dev)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=0.01)
     rng = np.random.default_rng(seed)
     best, best_state, bad, hist, t0 = np.inf, None, 0, [], time.perf_counter()
     for epoch in range(cfg["epochs"]):
