@@ -328,7 +328,9 @@ import argparse, json, os, sys, time
 p = argparse.ArgumentParser()
 p.add_argument("task"); p.add_argument("--name"); p.add_argument("--out"); p.add_argument("--data", default=None)
 p.add_argument("--tag", default=None); p.add_argument("--cache-dir", default=None); p.add_argument("--fail", action="store_true")
-a, _ = p.parse_known_args()
+a, rest = p.parse_known_args()
+if a.task not in ("prep", "gate") or any(not t.startswith("-") for t in rest if not t.replace(".", "").isdigit() and not t.startswith("V")):
+    sys.exit(2)   # like argparse in run_stage2.py: the first positional must be the task
 if a.task == "prep":
     open(os.path.join(a.cache_dir, a.tag + "_all.npz"), "w").write("x"); sys.exit(0)
 time.sleep(0.3)
@@ -391,3 +393,18 @@ def test_shipped_job_lists_are_consistent():
     gate = [ln for ln in (ROOT / "configs" / "stage2_gate_jobs.txt").read_text().splitlines() if ln.startswith("--variant")]
     assert {re.search(r"--variant (\S+)", ln).group(1) for ln in gate} == {"V0", "V1", "V2", "V3", "V4", "V5"}
     assert {re.search(r"--sigma (\S+)", ln).group(1) for ln in gate} == {"0.05", "0.2"}
+
+
+@needs_data
+def test_launcher_with_real_runner_on_pilot_subset(tmp_path):
+    """The launcher must produce a valid run_stage2.py command line: one shipped-style job line (no task) through the real script, CPU, tiny."""
+    import os
+    line = ("--variant V0 --sigma 0.05 --data $SFML_DATA --states 10 --max-samples 40 --epochs 1 --seeds 1 --f-grid 0.05 0.2 "
+            "--f-train 0.2 0.4 --twins-per-row 1 --device cpu --name real_V0\n")
+    jl = tmp_path / "jobs.txt"
+    jl.write_text(line)
+    e = dict(os.environ, PYTHON=sys.executable, GPUS="1", JOBS_PER_GPU="1", CORES="2", SFML_DATA=str(ROOT / "data" / "pilot_s1"), SFML_TAG="pilot_s1")
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "stage2_node.sh"), str(jl), str(tmp_path / "out")], capture_output=True, text=True, env=e)
+    status = (tmp_path / "out" / "status.txt").read_text()
+    assert r.returncode == 0 and "DONE real_V0" in status, status + (tmp_path / "out" / "logs" / "real_V0.log").read_text()[-2000:]
+    assert (tmp_path / "out" / "real_V0.json").exists()

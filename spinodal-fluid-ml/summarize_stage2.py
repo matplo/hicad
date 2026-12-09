@@ -10,6 +10,7 @@ sigma; GBDT results of different variants are identical up to the seeds used, si
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -43,7 +44,12 @@ def gather(runs):
     for r in runs:
         key = (r["control"], r["sigma"])
         g = G.setdefault(key, {})
-        g[r["variant"]] = dict(curve=curve(r, "PET2"), run=r)
+        label = r["variant"]
+        if label in g:   # several runs with the same (control, sigma, variant): keep all, labelled by run name, and say so
+            label = "%s [%s]" % (r["variant"], r.get("name", "run %d" % len(g)))
+            print("warning: more than one run for control=%s sigma=%g variant=%s; listed separately as %r"
+                  % (r["control"], r["sigma"], r["variant"], label), file=sys.stderr)
+        g[label] = dict(curve=curve(r, "PET2"), run=r)
         if "count_pair_gbdt" in r["seeds"][next(iter(r["seeds"]))] and "pair-count GBDT" not in g:
             g["pair-count GBDT"] = dict(curve=curve(r, "count_pair_gbdt"), run=r)
     return G

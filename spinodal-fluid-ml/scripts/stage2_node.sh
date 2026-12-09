@@ -3,7 +3,7 @@
 #
 #   scripts/stage2_node.sh JOBLIST OUTDIR
 #
-# JOBLIST: one run_stage2.py command line (arguments only) per line; blank lines and lines starting with '#' are ignored. Every line must
+# JOBLIST: one run_stage2.py gate command line (arguments only, without the task: the launcher adds "gate") per line; blank lines and lines starting with '#' are ignored. Every line must
 #   carry '--name NAME': the job counts as finished when OUTDIR/NAME.json exists (jobs are resumable: finished jobs are skipped on restart).
 #   Environment variables in a line ($SFML_DATA, ...) are expanded at launch.
 # Environment (all optional unless stated):
@@ -63,7 +63,7 @@ worker() {  # worker SLOT: take unclaimed, unfinished jobs from the table until 
     [ -f "$OUT/$name.json" ] && continue
     mkdir "$OUT/.claims/$idx" 2>/dev/null || continue       # atomic claim
     local t0=$SECONDS
-    if ( export CUDA_VISIBLE_DEVICES=$gpu; eval "$RUNNER $cmd --out \"$OUT\"" ) > "$OUT/logs/$name.log" 2>&1 && [ -f "$OUT/$name.json" ]; then
+    if ( export CUDA_VISIBLE_DEVICES=$gpu; eval "$RUNNER gate $cmd --out \"$OUT\"" ) > "$OUT/logs/$name.log" 2>&1 && [ -f "$OUT/$name.json" ]; then
       echo "DONE $name gpu=$gpu $((SECONDS - t0))s" >> "$OUT/status.txt"
     else
       echo "FAIL $name gpu=$gpu $((SECONDS - t0))s (see logs/$name.log)" >> "$OUT/status.txt"
