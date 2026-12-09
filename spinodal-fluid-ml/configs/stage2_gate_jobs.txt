@@ -1,0 +1,22 @@
+# Stage-2 sensitivity gate: one variant and one clump width per line (injected-clump curve f = 0.01 0.02 0.05 0.1 0.2; 5 folds x 3 seeds).
+# Run:  SFML_DATA=<dataset dir> SFML_TAG=<name> scripts/stage2_node.sh configs/stage2_gate_jobs.txt <output dir>
+# Every job also fits the pair-count and proton-count GBDTs on the same rows (the reference curve); V0 repeats the stage-1 model.
+# V4 takes the features of V2; once V1-V3 are known replace '--base V2' by the best of V1/V2/V3/V5. Batch 16 for V4 (pair bias memory ~ N^2 x 256).
+# sigma = 0.05 jobs first (they decide the gate). Remove --amp to train in fp32 (compare with the bench_V2_fp32 job first).
+# Negative control for the chosen variant: copy its line, add '--control shuffled --seeds 1 2 3 4 5' and a new --name. Average over seeds: a single
+# seed need not give 0.5 (a random network responds to the clump with a seed-dependent sign; see STAGE2.md).
+--variant V0 --sigma 0.05 --data $SFML_DATA --amp --name gate_V0_sigma0.05
+--variant V1 --sigma 0.05 --data $SFML_DATA --amp --name gate_V1_sigma0.05
+--variant V2 --sigma 0.05 --data $SFML_DATA --amp --name gate_V2_sigma0.05
+--variant V3 --sigma 0.05 --data $SFML_DATA --amp --name gate_V3_sigma0.05
+--variant V5 --sigma 0.05 --data $SFML_DATA --amp --name gate_V5_sigma0.05
+--variant V4 --base V2 --batch 16 --sigma 0.05 --data $SFML_DATA --amp --name gate_V4-V2_sigma0.05
+--variant V0 --sigma 0.2 --data $SFML_DATA --amp --name gate_V0_sigma0.2
+--variant V1 --sigma 0.2 --data $SFML_DATA --amp --name gate_V1_sigma0.2
+--variant V2 --sigma 0.2 --data $SFML_DATA --amp --name gate_V2_sigma0.2
+--variant V3 --sigma 0.2 --data $SFML_DATA --amp --name gate_V3_sigma0.2
+--variant V5 --sigma 0.2 --data $SFML_DATA --amp --name gate_V5_sigma0.2
+--variant V4 --base V2 --batch 16 --sigma 0.2 --data $SFML_DATA --amp --name gate_V4-V2_sigma0.2
+# Negative controls (shuffled training/validation labels, 5 seeds; report the seed mean and the per-seed values).
+--variant V0 --sigma 0.05 --data $SFML_DATA --amp --control shuffled --seeds 1 2 3 4 5 --name gate_V0_sigma0.05_shuffled
+--variant V3 --sigma 0.05 --data $SFML_DATA --amp --control shuffled --seeds 1 2 3 4 5 --name gate_V3_sigma0.05_shuffled

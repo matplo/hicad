@@ -82,8 +82,10 @@ def load(paths, view="detectable", cache=None):
     s = Samples(cols, offsets, meta, view, acc)
     if cache is not None:
         Path(cache).parent.mkdir(parents=True, exist_ok=True)
-        np.savez(cache, offsets=offsets, view=view, **{"p_" + k: v for k, v in cols.items()},
+        tmp = str(cache) + ".%d.tmp.npz" % os.getpid()   # atomic: concurrent jobs never read a half-written cache
+        np.savez(tmp, offsets=offsets, view=view, **{"p_" + k: v for k, v in cols.items()},
                  **{"m_" + k: v for k, v in meta.items()}, **{"a_" + k: np.asarray(v) for k, v in acc.items()})
+        os.replace(tmp, cache)
     return s
 
 

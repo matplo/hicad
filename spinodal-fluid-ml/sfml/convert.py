@@ -43,3 +43,42 @@ def rotate(x, angle):
     x = x.copy()
     x[:, 1] = np.arctan2(np.sin(x[:, 1] + angle), np.cos(x[:, 1] + angle))
     return x
+
+
+# ------------------------------------------------------------------ stage 2: species (PID) channels and cloud selection
+PID_CLASSES = ("p", "pbar", "pi+", "pi-", "K+", "K-", "other")
+_PID_CODE = {2212: 0, -2212: 1, 211: 2, -211: 3, 321: 4, -321: 5}
+PID_START, N_PID = 4, len(PID_CLASSES)
+CLOUDS = ("all", "proton", "baryon")
+
+
+def cloud_mask(ev, cloud="all"):
+    """Particles that enter the cloud: every particle, protons only, or all baryons (|B| > 0, anti-baryons included)."""
+    if cloud == "all":
+        return np.ones(len(ev["pdg"]), dtype=bool)
+    if cloud == "proton":
+        return ev["pdg"] == 2212
+    if cloud == "baryon":
+        return ev["baryon"] != 0
+    raise ValueError("cloud must be one of %s" % (CLOUDS,))
+
+
+def pid_columns(ev):
+    """(n, 8) float32: one-hot species [p, pbar, pi+, pi-, K+, K-, other] and the electric charge (ideal PID)."""
+    code = np.array([_PID_CODE.get(int(c), N_PID - 1) for c in ev["pdg"]], dtype=np.int64)
+    oh = np.zeros((len(code), N_PID + 1), dtype=np.float32)
+    oh[np.arange(len(code)), code] = 1.0
+    oh[:, N_PID] = ev["charge"]
+    return oh
+
+
+def to_features_pid(ev, rng=None, cloud="all", pid=False, representation="ideal"):
+    """Stage-2 PET2 input for one sample. ``pid=False, cloud='all'`` is identical to ``to_features`` (same RNG use). With ``pid=True`` the
+    four kinematic channels are followed by the 7 species indicators and the charge (12 channels); ``cloud`` restricts the particles."""
+    keep = (np.hypot(ev["px"], ev["py"]) > 0) & cloud_mask(ev, cloud)
+    v = p4(ev)[keep]
+    x = omni_features(v, np.zeros(len(v), dtype=np.int8), representation)
+    if pid:
+        x = np.concatenate([x, pid_columns(ev)[keep]], axis=1)
+    rng = np.random.default_rng() if rng is None else rng
+    return x[rng.permutation(len(x))]
