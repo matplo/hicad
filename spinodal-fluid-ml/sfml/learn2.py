@@ -73,8 +73,22 @@ def _autocast(dev, cfg):
     return contextlib.nullcontext()
 
 
-def fit(store, train, val, cfg, flags, seed):
-    """Train on ``train`` = (rows, labels), select on ``val`` (validation loss only). ``rows`` index the store. Returns (model, history, info)."""
+def _scores(model, store, idx, cfg, gen=None):
+    """s = logit_1 - logit_0 for the store rows ``idx``; with ``gen`` the batch is augmented first (training)."""
+    x, mask = store.batch(idx)
+    if gen is not None:
+        x = augment(x, mask, gen)
+    with _autocast(store.device, cfg):
+        out = model(x, mask)
+    out = out.float()
+    return out[:, 1] - out[:, 0]
+
+
+def fit(store, train, val, cfg, flags, seed, pairs=False):
+    """Train on ``train`` = (rows, labels), select on ``val`` (validation loss only). ``rows`` index the store. Returns (model, history, info).
+
+    ``pairs=True`` (Siamese diagnostic of stage 1): ``rows`` is (m, 2), label 1 means the first row of a pair is the positive class; the same network
+    scores both clouds (independent augmentation) and the pair logit is s(first) - s(second), antisymmetric in the order, trained with BCE."""
     if cfg.get("epochs", 0) < 1:
         raise ValueError("cfg['epochs'] must be >= 1")
     torch.set_num_threads(cfg["threads"])
@@ -95,14 +109,23 @@ def fit(store, train, val, cfg, flags, seed):
             model.train(phase == 0)
             tot, cnt = 0.0, 0
             for b in learn._batches(len(rows), cfg["batch"], rng if phase == 0 else None):
-                x, mask = store.batch(rows[b])
-                target = torch.as_tensor(labels[b], dtype=torch.long, device=dev)
-                if phase == 0:
-                    x = augment(x, mask, gen)
+                if pairs:
+                    r2 = rows[b]
+                    target = torch.as_tensor(labels[b], dtype=torch.float32, device=dev)
+                else:
+                    x, mask = store.batch(rows[b])
+                    target = torch.as_tensor(labels[b], dtype=torch.long, device=dev)
+                    if phase == 0:
+                        x = augment(x, mask, gen)
                 with torch.set_grad_enabled(phase == 0):
-                    with _autocast(dev, cfg):
-                        out = model(x, mask)
-                    loss = torch.nn.functional.cross_entropy(out.float(), target)
+                    if pairs:
+                        g = gen if phase == 0 else None
+                        logit = _scores(model, store, r2[:, 0], cfg, g) - _scores(model, store, r2[:, 1], cfg, g)
+                        loss = torch.nn.functional.binary_cross_entropy_with_logits(logit, target)
+                    else:
+                        with _autocast(dev, cfg):
+                            out = model(x, mask)
+                        loss = torch.nn.functional.cross_entropy(out.float(), target)
                     if phase == 0:
                         opt.zero_grad()
                         loss.backward()
@@ -126,6 +149,14 @@ def fit(store, train, val, cfg, flags, seed):
     info = dict(params=count_params(model), epoch_seconds=float(np.mean([h["seconds"] for h in hist])),
                 peak_gpu_mb=float(torch.cuda.max_memory_allocated(dev) / 2**20) if dev.type == "cuda" else None)
     return model, hist, info
+
+
+def predict_pairs(model, store, pairs, cfg):
+    """Pair logit s(first) - s(second); the per-clouds scores are rotation averaged exactly as in ``predict`` (the difference is linear)."""
+    pairs = np.asarray(pairs)
+    u, inv = np.unique(pairs.ravel(), return_inverse=True)
+    s = predict(model, store, u, cfg)[inv].reshape(pairs.shape)
+    return s[:, 0] - s[:, 1]
 
 
 def predict(model, store, rows, cfg):

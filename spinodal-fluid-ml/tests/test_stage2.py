@@ -327,17 +327,17 @@ FAKE = '''
 import argparse, json, os, sys, time
 p = argparse.ArgumentParser()
 p.add_argument("task"); p.add_argument("--name"); p.add_argument("--out"); p.add_argument("--data", default=None)
-p.add_argument("--tag", default=None); p.add_argument("--cache-dir", default=None); p.add_argument("--fail", action="store_true")
+p.add_argument("--tag", default=None); p.add_argument("--cache-dir", default=None); p.add_argument("--fail", action="store_true"); p.add_argument("--sleep", type=float, default=0.3)
 a, rest = p.parse_known_args()
-if a.task not in ("prep", "gate") or any(not t.startswith("-") for t in rest if not t.replace(".", "").isdigit() and not t.startswith("V")):
+if a.task not in ("prep", "gate", "physics") or any(not t.startswith("-") for t in rest if not t.replace(".", "").isdigit() and not t.startswith("V")):
     sys.exit(2)   # like argparse in run_stage2.py: the first positional must be the task
 if a.task == "prep":
     open(os.path.join(a.cache_dir, a.tag + "_all.npz"), "w").write("x"); sys.exit(0)
-time.sleep(0.3)
+time.sleep(a.sleep)
 if a.fail:
     sys.exit(1)
 os.makedirs(a.out, exist_ok=True)
-json.dump(dict(gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), threads=os.environ.get("SFML_THREADS"), data=a.data), open(os.path.join(a.out, a.name + ".json"), "w"))
+json.dump(dict(gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), threads=os.environ.get("SFML_THREADS"), data=a.data, task=a.task), open(os.path.join(a.out, a.name + ".json"), "w"))
 '''
 
 

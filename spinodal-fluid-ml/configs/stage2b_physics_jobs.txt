@@ -1,0 +1,38 @@
+# Stage 2b: physics tasks (two-phase vs Maxwell vs crossover) with PET2 variants V3 and V5 (V0 as the stage-1 reference), 5 folds x 3 seeds.
+# Run:  SFML_DATA=<dataset dir> SFML_TAG=<name> scripts/stage2_node.sh configs/stage2b_physics_jobs.txt <output dir>      (one 4-GPU node, 2 jobs per GPU)
+# Summary:  python summarize_stage2.py <output dir> --out figures/stage2b_physics
+# Estimated cost: 1.5 node-hours (4 A100 x 2 jobs; scripts/estimate_node_hours.py). Basis: gate s/epoch with --amp, 2 jobs/GPU: V3 7.4, V5 12.2, V2 15.1 (V0 assumed 7.4);
+#   unpaired = 0.5 x, paired = 1.0 x the events per epoch of a gate job; 12 epochs x 5 folds x seeds, +15% for baselines / N-event / truth statistics. Upper estimate:
+#   early stopping shortens jobs. 29 jobs: 24 signal jobs (3 EoS pairs x eps_sw 4, 2 x V3, V5 x unpaired, paired), V0 reference, 3 shuffled-label controls
+#   (5 seeds), 1 parity (same-EoS label-null) control.
+# Order: two_phase vs maxwell with V3 first (eps_sw 4, then 2; unpaired, then paired), the V0 reference and the shuffled control, then V5, then the crossover pairs, then the other controls.
+# Every unpaired job also fits the pair-count, proton-count and 25-feature summary GBDTs on the same rows and folds; paired jobs fit the logistic-regression analogues.
+physics --variant V3 --eos-a two_phase --eos-b maxwell --eps-sw 4 --mode unpaired --data $SFML_DATA --amp --name phys_V3_tp_mx_sw4_unp
+physics --variant V3 --eos-a two_phase --eos-b maxwell --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --name phys_V3_tp_mx_sw2_unp
+physics --variant V3 --eos-a two_phase --eos-b maxwell --eps-sw 4 --mode paired --data $SFML_DATA --amp --name phys_V3_tp_mx_sw4_pai
+physics --variant V3 --eos-a two_phase --eos-b maxwell --eps-sw 2 --mode paired --data $SFML_DATA --amp --name phys_V3_tp_mx_sw2_pai
+physics --variant V0 --eos-a two_phase --eos-b maxwell --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --name phys_V0_tp_mx_sw2_unp
+physics --variant V3 --eos-a two_phase --eos-b maxwell --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --control shuffled --seeds 1 2 3 4 5 --name phys_V3_tp_mx_sw2_unp_shuffled
+physics --variant V5 --eos-a two_phase --eos-b maxwell --eps-sw 4 --mode unpaired --data $SFML_DATA --amp --name phys_V5_tp_mx_sw4_unp
+physics --variant V5 --eos-a two_phase --eos-b maxwell --eps-sw 4 --mode paired --data $SFML_DATA --amp --name phys_V5_tp_mx_sw4_pai
+physics --variant V5 --eos-a two_phase --eos-b maxwell --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --name phys_V5_tp_mx_sw2_unp
+physics --variant V5 --eos-a two_phase --eos-b maxwell --eps-sw 2 --mode paired --data $SFML_DATA --amp --name phys_V5_tp_mx_sw2_pai
+physics --variant V3 --eos-a two_phase --eos-b crossover --eps-sw 4 --mode unpaired --data $SFML_DATA --amp --name phys_V3_tp_co_sw4_unp
+physics --variant V3 --eos-a two_phase --eos-b crossover --eps-sw 4 --mode paired --data $SFML_DATA --amp --name phys_V3_tp_co_sw4_pai
+physics --variant V3 --eos-a two_phase --eos-b crossover --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --name phys_V3_tp_co_sw2_unp
+physics --variant V3 --eos-a two_phase --eos-b crossover --eps-sw 2 --mode paired --data $SFML_DATA --amp --name phys_V3_tp_co_sw2_pai
+physics --variant V3 --eos-a maxwell --eos-b crossover --eps-sw 4 --mode unpaired --data $SFML_DATA --amp --name phys_V3_mx_co_sw4_unp
+physics --variant V3 --eos-a maxwell --eos-b crossover --eps-sw 4 --mode paired --data $SFML_DATA --amp --name phys_V3_mx_co_sw4_pai
+physics --variant V3 --eos-a maxwell --eos-b crossover --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --name phys_V3_mx_co_sw2_unp
+physics --variant V3 --eos-a maxwell --eos-b crossover --eps-sw 2 --mode paired --data $SFML_DATA --amp --name phys_V3_mx_co_sw2_pai
+physics --variant V5 --eos-a two_phase --eos-b crossover --eps-sw 4 --mode unpaired --data $SFML_DATA --amp --name phys_V5_tp_co_sw4_unp
+physics --variant V5 --eos-a two_phase --eos-b crossover --eps-sw 4 --mode paired --data $SFML_DATA --amp --name phys_V5_tp_co_sw4_pai
+physics --variant V5 --eos-a two_phase --eos-b crossover --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --name phys_V5_tp_co_sw2_unp
+physics --variant V5 --eos-a two_phase --eos-b crossover --eps-sw 2 --mode paired --data $SFML_DATA --amp --name phys_V5_tp_co_sw2_pai
+physics --variant V5 --eos-a maxwell --eos-b crossover --eps-sw 4 --mode unpaired --data $SFML_DATA --amp --name phys_V5_mx_co_sw4_unp
+physics --variant V5 --eos-a maxwell --eos-b crossover --eps-sw 4 --mode paired --data $SFML_DATA --amp --name phys_V5_mx_co_sw4_pai
+physics --variant V5 --eos-a maxwell --eos-b crossover --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --name phys_V5_mx_co_sw2_unp
+physics --variant V5 --eos-a maxwell --eos-b crossover --eps-sw 2 --mode paired --data $SFML_DATA --amp --name phys_V5_mx_co_sw2_pai
+physics --variant V3 --eos-a two_phase --eos-b crossover --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --control shuffled --seeds 1 2 3 4 5 --name phys_V3_tp_co_sw2_unp_shuffled
+physics --variant V3 --eos-a maxwell --eos-b crossover --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --control shuffled --seeds 1 2 3 4 5 --name phys_V3_mx_co_sw2_unp_shuffled
+physics --variant V3 --eos-a maxwell --eos-b maxwell --eps-sw 2 --mode unpaired --data $SFML_DATA --amp --control parity --seeds 1 2 3 4 5 --name phys_V3_mx_sw2_unp_parity
