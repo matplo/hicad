@@ -46,7 +46,14 @@ if ! acquire; then
 fi
 cleanup() { [ "$(cat "$LOCK" 2>/dev/null)" = "$ME" ] && rm -f "$LOCK"; }
 trap cleanup EXIT
-trap 'exit 143' INT TERM HUP
+WORKERS=""
+killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill -TERM "$1" 2>/dev/null; }
+on_signal() {  # stop the workers and their running jobs before the EXIT trap releases the lock
+  local w; for w in $WORKERS; do killtree "$w"; done
+  wait 2>/dev/null
+  exit 143
+}
+trap on_signal INT TERM HUP
 PYTHON=${PYTHON:-python}
 RUNNER=${RUNNER:-"$PYTHON run_stage2.py"}
 M=${JOBS_PER_GPU:-2}
@@ -99,6 +106,6 @@ worker() {  # worker SLOT: take unclaimed, unfinished jobs from the table until 
     fi
   done < "$TABLE"
 }
-for s in $(seq 0 $((SLOTS - 1))); do worker "$s" & sleep 1; done
+for s in $(seq 0 $((SLOTS - 1))); do worker "$s" & WORKERS="$WORKERS $!"; sleep 1; done
 wait
 echo "$(date +%T) finished; status:"; cat "$OUT/status.txt" 2>/dev/null

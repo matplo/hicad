@@ -50,7 +50,8 @@ def gather(runs):
         g = G.setdefault(key, {})
         label = r["variant"]
         if label in g:   # several runs with the same (control, sigma, variant): keep all, labelled by run name, and say so
-            label = "%s [%s]" % (r["variant"], r.get("name", "run %d" % len(g)))
+            run_name = (r.get("args") or {}).get("name") or Path(r.get("_file", "")).stem or "run %d" % len(g)
+            label = "%s [%s]" % (r["variant"], run_name)
             print("warning: more than one run for control=%s sigma=%g variant=%s; listed separately as %r"
                   % (r["control"], r["sigma"], r["variant"], label), file=sys.stderr)
         g[label] = dict(curve=curve(r, "PET2"), run=r)
@@ -81,14 +82,26 @@ def table(G):
     return "\n".join(lines)
 
 
+def _is_baseline(label):
+    return "GBDT" in label or "logreg" in label
+
+
+def _baseline_style(label):
+    """Distinct style per baseline kind (pair count / proton count / summary features), so every baseline curve can be told apart."""
+    if label.startswith("pair-count"):
+        return dict(color="k", ls="--", marker="s")
+    if label.startswith("proton-count"):
+        return dict(color="0.45", ls="-.", marker="^")
+    return dict(color="tab:brown", ls=":", marker="D")
+
+
 def union_legend(fig, axes):
     """One legend with the curves of EVERY panel (a curve drawn in one panel only is still listed; known bug of the first gate figure)."""
     handles = {}
     for ax in np.ravel(axes):
         for h, l in zip(*ax.get_legend_handles_labels()):
             handles.setdefault(l, h)
-    fig.legend(list(handles.values()), list(handles), loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=8, frameon=False)
-    fig.subplots_adjust(right=0.8)
+    fig.legend(list(handles.values()), list(handles), loc="center left", bbox_to_anchor=(0.76, 0.5), fontsize=7.5, frameon=False)   # inside the canvas; callers reserve x > 0.75 with tight_layout(rect=...)
     return list(handles)
 
 
@@ -106,7 +119,7 @@ def figure(G, path, title=None):
             m = [v["curve"][f][0] for f in fs]
             e = [v["curve"][f][1] for f in fs]
             if name == "pair-count GBDT":
-                ax.errorbar(fs, m, yerr=e, color="k", ls="--", marker="s", ms=4, capsize=2, label=name)
+                ax.errorbar(fs, m, yerr=e, ms=4, capsize=2, label=name, **_baseline_style(name))
             else:
                 ax.errorbar(fs, m, yerr=e, color=colors[name], marker="o", ms=4, capsize=2, label=name)
         ref = G[key].get("pair-count GBDT", {}).get("curve", {}).get(0.05)
@@ -121,7 +134,7 @@ def figure(G, path, title=None):
     union_legend(fig, axes)
     if title:
         fig.suptitle(title, fontsize=9)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 0.75, 1))
     fig.savefig(path, dpi=150)
     return fig
 
@@ -252,9 +265,9 @@ def physics_figures(G, stem):
     figs = {}
     cmap = plt.cm.tab10
     labels_all = sorted({lab for k, g in G.items() for lab, _, _ in _series(g, k[2])})
-    color = {l: ("k" if "GBDT" in l or "logreg" in l else cmap(i % 10)) for i, l in enumerate(labels_all)}
-    style = {l: dict(color=color[l], ls="--" if ("GBDT" in l or "logreg" in l) else "-", marker="s" if ("GBDT" in l or "logreg" in l) else "o", ms=4, capsize=2)
-             for l in labels_all}
+    nets = [l for l in labels_all if not _is_baseline(l)]
+    style = {l: dict(color=cmap(i % 10), ls="-", marker="o", ms=4, capsize=2) for i, l in enumerate(nets)}
+    style.update({l: dict(_baseline_style(l), ms=4, capsize=2) for l in labels_all if _is_baseline(l)})
     # 1. AUC per EoS pair / eps_sw / variant, one panel per mode
     modes = [m for m in ("unpaired", "paired") if any(k[2] == m and G[k]["signal"] for k in G)]
     if modes:
@@ -280,7 +293,7 @@ def physics_figures(G, stem):
             ax.set_title(mode)
         axes[0][0].set_ylabel("AUC (mean of per-fold AUCs ± fold SEM)")
         union_legend(fig, axes)
-        fig.tight_layout(rect=(0, 0, 0.8, 1)); fig.savefig(stem + "_auc.png", dpi=150); figs["auc"] = fig
+        fig.tight_layout(rect=(0, 0, 0.75, 1)); fig.savefig(stem + "_auc.png", dpi=150); figs["auc"] = fig
     # 2. accuracy vs N and 3. AUC vs truth quantile, unpaired
     keys = sorted(k for k in G if k[2] == "unpaired" and G[k]["signal"])
     if keys:
@@ -299,7 +312,7 @@ def physics_figures(G, stem):
                 ax3.errorbar(np.arange(nb) + 1, [v[0] for v in tb], yerr=[0 if np.isnan(v[1]) else v[1] for v in tb], label=lab, **style[lab])
             ax.set_xscale("log"); ax.axhline(0.5, color="gray", lw=0.5); ax.set_title("%s, eps_sw=%g" % (k[0], k[1]), fontsize=8); ax.set_xlabel("N combined events")
             ax3.axhline(0.5, color="gray", lw=0.5); ax3.set_title("%s, eps_sw=%g" % (k[0], k[1]), fontsize=8)
-            ax3.set_xlabel("quantile bin of truth_enh7 within class a (1 = lowest)")
+            ax3.set_xlabel("truth_enh7 quantile bin, class a (1 = low)")
             ax3.set_xticks(np.arange(nb) + 1)
         for j in range(len(keys), nr * nc):
             axes[j // nc][j % nc].axis("off"); axes3[j // nc][j % nc].axis("off")
@@ -308,8 +321,8 @@ def physics_figures(G, stem):
         for a_ in axes3[:, 0]:
             a_.set_ylabel("AUC: class-a samples of the bin vs all class b")
         union_legend(fig, axes); union_legend(fig3, axes3)
-        fig.tight_layout(rect=(0, 0, 0.8, 1)); fig.savefig(stem + "_nevents.png", dpi=150); figs["nevents"] = fig
-        fig3.tight_layout(rect=(0, 0, 0.8, 1)); fig3.savefig(stem + "_truth.png", dpi=150); figs["truth"] = fig3
+        fig.tight_layout(rect=(0, 0, 0.75, 1)); fig.savefig(stem + "_nevents.png", dpi=150); figs["nevents"] = fig
+        fig3.tight_layout(rect=(0, 0, 0.75, 1)); fig3.savefig(stem + "_truth.png", dpi=150); figs["truth"] = fig3
     return figs
 
 

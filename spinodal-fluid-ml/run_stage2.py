@@ -334,6 +334,8 @@ def build_parser():
 def main():
     p = build_parser()
     a = p.parse_args()
+    if a.task == "physics" and not a.gbdt:
+        p.error("--no-gbdt applies to the gate task only; physics always fits the baselines on the same rows")
     if a.task == "prep":
         S = load_all(a)
         print("cached %d samples" % len(S))
