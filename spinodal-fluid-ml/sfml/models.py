@@ -35,7 +35,10 @@ def wrap(d):
 
 
 def _no_autocast(x):
-    return torch.autocast(device_type="cuda", enabled=False) if x.device.type == "cuda" else contextlib.nullcontext()
+    """Disable autocast for the device of x (CUDA or CPU), so pair features stay in full precision under --amp on either device."""
+    if x.device.type in ("cuda", "cpu"):
+        return torch.autocast(device_type=x.device.type, enabled=False)
+    return contextlib.nullcontext()
 
 
 def lhc_pair_features(xi, xj, mask):

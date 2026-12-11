@@ -15,7 +15,8 @@ sys.path.insert(0, str(HERE.parent))  # spinodal-fluid-ml/ (sfdata.py)
 from sfdata import SFDataset, rapidity  # noqa: E402
 
 PARTICLE_COLUMNS = ("px", "py", "pz", "E", "mass", "pdg", "charge", "baryon")
-META_COLUMNS = ("state_id", "eos_label", "eps_sw", "sample", "n_particles", "n_p", "n_pbar", "B_net", "Q_net")
+META_COLUMNS = ("state_id", "eos_label", "eps_sw", "sample", "n_particles", "n_p", "n_pbar", "B_net", "Q_net", "truth_enh7")
+# truth_enh7 (fluid-level clumping) is for evaluation only (score-vs-truth analysis); no model input is built from ``meta``.
 EOS = {"two_phase": "table_two_phase", "maxwell": "table_maxwell", "crossover": "table_crossover"}
 
 
@@ -56,8 +57,10 @@ def files(data_dir):
 
 def load(paths, view="detectable", cache=None):
     """Read every sample of ``paths`` with ``SFDataset.event(i, view)``; optional ``.npz`` cache."""
-    if cache is not None and Path(cache).exists():
-        z = np.load(cache, allow_pickle=False)
+    z = np.load(cache, allow_pickle=False) if cache is not None and Path(cache).exists() else None
+    if z is not None and not all("m_" + k in z.files for k in META_COLUMNS):
+        z = None   # cache written before a meta column was added: rebuild it from the files
+    if z is not None:
         cols = {k: z["p_" + k] for k in PARTICLE_COLUMNS}
         meta = {k: z["m_" + k] for k in META_COLUMNS}
         acc = {k[2:]: z[k].tolist() for k in z.files if k.startswith("a_")}

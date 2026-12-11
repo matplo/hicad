@@ -108,3 +108,66 @@ A separate one-epoch timing batch (6 jobs × 3 threads at once, so more contende
 `PYTHONPATH=. python -m pytest -q` in this directory: species features, cloud selection, wrap invariance, k* check, V0 ≡ stage-1 model, local embedding vs the library,
 forward pass of every variant on CPU, degenerate clouds, rotation invariance of V2/V3/V5, training loop (fp32 and bf16 autocast), the gate script end to end on a pilot subset
 (needs `data/pilot_s1`), shuffled control and the summarizer, the launcher with a fake runner (round robin, resume, failure handling), the shipped job lists.
+
+
+# Stage 2b: physics tasks
+
+## Gate result that unlocks them (GPU, 30 000-sample production dataset, 5 folds x 3 seeds)
+At f = 0.05, sigma = 0.05 GeV (injected clump, Maxwell eps_sw = 2) the per-fold mean AUC of the pair-count GBDT is 0.969; PET2 V2 0.962, **V3** (proton-only
+cloud + wrapped-azimuth pair interaction) **0.964**, **V5** (k* attention bias) **0.964**, so V2, V3 and V5 pass the gate (>= GBDT - 0.03); V0 and V1 reach
+about 0.90 and V4 is worse. A100 time per epoch with `--amp`, two jobs per GPU: V3 7.4 s, V5 12.2 s, V2 15.1 s. The physics tasks therefore use V3 and V5, with
+V0 (the stage-1 model) as the reference. A V3 or V5 AUC on a physics task is only interpretable relative to this sensitivity: the network can find a 5% proton
+clump of width 0.05 GeV, not necessarily the (unknown) signal of the EoS difference.
+
+## Tasks (`python run_stage2.py physics ...`)
+```
+python run_stage2.py physics --variant V3 --eos-a two_phase --eos-b maxwell --eps-sw 2 --mode unpaired --data <dataset dir> --device cuda --amp
+```
+Rows: all samples of EoS a and b at the given eps_sw, detectable view (as stage 1). Class 1 = EoS a. Folds: grouped 5-fold by initial state (`sfml.folds`: all K
+samples and both EoS of a state are in the same fold; test fold j, validation fold j+1, training the rest); the same rows and folds for every variant and for the baselines.
+**Metric: mean of the per-fold AUCs, +- standard error over folds (per-fold values averaged over seeds first); out-of-fold scores of different fold models are never pooled.**
+
+| mode | task | baselines on the same rows |
+|---|---|---|
+| `unpaired` | per-sample binary classification a vs b | GBDTs on the pair-count features (9), the proton count (1), and a 25-feature summary set (`baselines.features_ext`: species counts, net B and Q, mean pT, rapidity widths, proton pair counts, same-sign pion pair counts) |
+| `paired` | Siamese diagnostic of stage 1: two samples of the same initial state, which one is EoS a? The same network scores both clouds, pair logit s(first) - s(second) (antisymmetric); up to 10 pairs per state for training/validation, all K x K pairs for testing | logistic regressions on feature differences (pair counts, proton count, summary) |
+
+The 25-feature summary set is **not** the 31-feature set of the production campaign (its definition is not in this repository); replace `features_ext` if that
+set is made available.
+
+### Outputs per run (`<name>.json`, `<name>_scores.npz`)
+1. **Accuracy vs N events** (unpaired only). Per test fold, tuples of N samples of the same class from N *different* initial states of that fold (one random sample per
+   state; 2000 random tuples per class and fold; N = 1 uses every sample) are scored by the **sum of the per-sample logits** s = logit_1 - logit_0; AUC and balanced
+   accuracy (sign of the sum) for N in {1, 2, 5, 10, 20, 50}, per fold. **Assumptions:** events are independent given the class (so log-likelihood ratios add), and the
+   network logit is an LLR-like calibrated score (balanced cross entropy; not tested, no recalibration is applied). N is n/a where a test fold has fewer than N
+   initial states (the pilot has ~20 per fold; production ~200). Tuples of different draws share events, so the points of the curve are not independent.
+   The same combination is applied to the GBDT scores (decision function). The paired mode has no per-event calibrated score and has no N curve.
+2. **Score vs truth** (unpaired): per fold, Spearman correlation of the score with `truth_enh7` (fluid-level N = 7 moment enhancement) within each class, and the AUC of
+   the class-a samples in quantile bins of their own truth against all class-b samples (and the reverse), plus pooled-truth bins with class counts. If the network picks up
+   the clumping, the AUC rises with the truth bin. Paired: Spearman of the pair logit with truth(first) - truth(second). **`truth_*` is never an input**: it is
+   read into `meta` only for these statistics (`sfml/io.py`); a test permutes the truth column of the cache and checks that all scores are unchanged.
+3. **Controls.** `--control shuffled`: training and validation labels permuted (use `--seeds 1 2 3 4 5` and average, see the gate section: one seed need not give 0.5). 
+   `--control parity` (`--eos-a maxwell --eos-b maxwell`, any EoS): the data contain **no independent same-EoS split** (every unit is one fluid run resampled K times),
+   so the label is the parity of the sample index within one EoS. This is a label-null control of the pipeline (folds, scoring, N-combination, truth statistics); its
+   limitation: the two "classes" are resamplings of the same fluid run of the same initial state, so it cannot probe run-to-run fluctuations of the fluid, and for odd K
+   the classes are imbalanced (K = 5: 3 : 2).
+
+### Job list, launcher, summary
+`configs/stage2b_physics_jobs.txt`: 29 jobs for one 4-GPU node (2 jobs per GPU): the three EoS pairs x eps_sw {4, 2} x {V3, V5} x {unpaired, paired}, V0 unpaired for
+two_phase vs maxwell at eps_sw 2, shuffled-label controls (V3, unpaired, eps_sw 2, 5 seeds) for the three pairs, one parity control. Order: two_phase vs maxwell with V3 first.
+**Estimated cost 1.5 node-hours** (11.8 slot-hours / 8 slots; `scripts/estimate_node_hours.py`): from the gate s/epoch above, unpaired = 0.5 x and paired = 1.0 x the events
+per epoch of a gate job, 12 epochs x 5 folds x seeds, +15% overhead; V0 assumed as costly as V3; early stopping makes this an upper estimate.
+```
+SFML_DATA=<dataset dir> SFML_TAG=<name> scripts/stage2_node.sh configs/stage2b_physics_jobs.txt $OUT/physics
+python summarize_stage2.py $OUT/physics --out figures/stage2b_physics   # .md tables + _auc.png, _nevents.png, _truth.png
+```
+The launcher now takes an optional first word per job line (`gate` or `physics`, default `gate`), and **locks the output directory**: `OUTDIR/.lock` holds "PID HOST";
+a second launch refuses (exit 3) while that PID is alive or when the lock was written on another host (liveness unknowable: remove the lock by hand if you are sure);
+a stale lock (dead PID, same host) is replaced; the lock is removed on exit and on TERM/INT. The summarizer's figure legends now list the curves of every panel (the gate
+figure used the last panel only).
+
+## Local checks
+Unit tests only (`PYTHONPATH=. python -m pytest -q tests`; the end-to-end tests use 1 epoch and few states of the pilot): N-event combination, truth statistics,
+antisymmetric Siamese training, the physics runs (unpaired, paired, parity, shuffled), fold grouping, identical rows for every variant, truth never an input,
+summaries and legends, launcher lock (concurrent launch, stale lock, foreign-host lock, cleanup on failure and TERM), the real runner through the launcher on one physics line,
+the shipped job list. **No local training smoke was run, by design**; the first real check is a short run on the GPU node.

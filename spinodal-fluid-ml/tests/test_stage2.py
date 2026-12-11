@@ -327,15 +327,17 @@ FAKE = '''
 import argparse, json, os, sys, time
 p = argparse.ArgumentParser()
 p.add_argument("task"); p.add_argument("--name"); p.add_argument("--out"); p.add_argument("--data", default=None)
-p.add_argument("--tag", default=None); p.add_argument("--cache-dir", default=None); p.add_argument("--fail", action="store_true")
-a, _ = p.parse_known_args()
+p.add_argument("--tag", default=None); p.add_argument("--cache-dir", default=None); p.add_argument("--fail", action="store_true"); p.add_argument("--sleep", type=float, default=0.3)
+a, rest = p.parse_known_args()
+if a.task not in ("prep", "gate", "physics"):
+    sys.exit(2)   # like argparse in run_stage2.py: the first positional must be the task
 if a.task == "prep":
     open(os.path.join(a.cache_dir, a.tag + "_all.npz"), "w").write("x"); sys.exit(0)
-time.sleep(0.3)
+time.sleep(a.sleep)
 if a.fail:
     sys.exit(1)
 os.makedirs(a.out, exist_ok=True)
-json.dump(dict(gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), threads=os.environ.get("SFML_THREADS"), data=a.data), open(os.path.join(a.out, a.name + ".json"), "w"))
+json.dump(dict(gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), threads=os.environ.get("SFML_THREADS"), data=a.data, task=a.task), open(os.path.join(a.out, a.name + ".json"), "w"))
 '''
 
 
@@ -391,3 +393,73 @@ def test_shipped_job_lists_are_consistent():
     gate = [ln for ln in (ROOT / "configs" / "stage2_gate_jobs.txt").read_text().splitlines() if ln.startswith("--variant")]
     assert {re.search(r"--variant (\S+)", ln).group(1) for ln in gate} == {"V0", "V1", "V2", "V3", "V4", "V5"}
     assert {re.search(r"--sigma (\S+)", ln).group(1) for ln in gate} == {"0.05", "0.2"}
+
+
+@needs_data
+def test_launcher_with_real_runner_on_pilot_subset(tmp_path):
+    """The launcher must produce a valid run_stage2.py command line: one shipped-style job line (no task) through the real script, CPU, tiny."""
+    import os
+    line = ("--variant V0 --sigma 0.05 --data $SFML_DATA --states 10 --max-samples 40 --epochs 1 --seeds 1 --f-grid 0.05 0.2 "
+            "--f-train 0.2 0.4 --twins-per-row 1 --device cpu --name real_V0\n")
+    jl = tmp_path / "jobs.txt"
+    jl.write_text(line)
+    e = dict(os.environ, PYTHON=sys.executable, GPUS="1", JOBS_PER_GPU="1", CORES="2", SFML_DATA=str(ROOT / "data" / "pilot_s1"), SFML_TAG="pilot_s1")
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "stage2_node.sh"), str(jl), str(tmp_path / "out")], capture_output=True, text=True, env=e)
+    status = (tmp_path / "out" / "status.txt").read_text()
+    assert r.returncode == 0 and "DONE real_V0" in status, status + (tmp_path / "out" / "logs" / "real_V0.log").read_text()[-2000:]
+    assert (tmp_path / "out" / "real_V0.json").exists()
+
+
+# ---------------------------------------------------------------- review follow-ups (PR 8/9)
+def test_physics_rejects_no_gbdt():
+    r = subprocess.run([sys.executable, str(ROOT / "run_stage2.py"), "physics", "--variant", "V3", "--eos-a", "two_phase", "--eos-b", "maxwell",
+                        "--no-gbdt", "--out", "/tmp/x"], capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 2 and "--no-gbdt applies to the gate task only" in r.stderr
+
+
+def test_gather_labels_duplicate_runs_by_cli_name(monkeypatch):
+    sys.path.insert(0, str(ROOT))
+    import summarize_stage2 as S
+    seeds = {"1": {"PET2": {"folds": []}}}
+    runs = [dict(task="gate", control="signal", sigma=0.05, variant="V3", seeds=seeds, args=dict(name=n), _file="/x/%s.json" % n) for n in ("runA", "runB")]
+    monkeypatch.setattr(S, "curve", lambda r, m: {})
+    G = S.gather(runs)
+    assert set(G[("signal", 0.05)]) == {"V3", "V3 [runB]"}
+
+
+def test_union_legend_is_inside_the_saved_canvas(tmp_path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    sys.path.insert(0, str(ROOT))
+    import summarize_stage2 as S
+    fig, axes = plt.subplots(1, 2, squeeze=False)
+    axes[0, 0].plot([0, 1], label="only-left")
+    axes[0, 1].plot([0, 1], label="only-right")
+    names = S.union_legend(fig, axes)
+    fig.tight_layout(rect=(0, 0, 0.75, 1))
+    fig.savefig(tmp_path / "f.png")
+    leg = fig.legends[0].get_window_extent()
+    W, H = fig.canvas.get_width_height()
+    assert names == ["only-left", "only-right"] and leg.x0 >= 0 and leg.x1 <= W and leg.y0 >= 0 and leg.y1 <= H
+
+
+def test_launcher_signal_stops_running_jobs_and_releases_lock(tmp_path):
+    import os, signal, time
+    fake = tmp_path / "fake.py"
+    fake.write_text(FAKE)
+    (tmp_path / "jobs.txt").write_text("".join("--sleep 60 --name slow%d\n" % k for k in range(2)))
+    e = dict(os.environ, RUNNER="%s %s" % (sys.executable, fake), GPUS="1", JOBS_PER_GPU="2", CORES="2")
+    out = tmp_path / "out"
+    p = subprocess.Popen(["bash", str(ROOT / "scripts" / "stage2_node.sh"), str(tmp_path / "jobs.txt"), str(out)], env=e,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    for _ in range(100):   # wait until both jobs run
+        time.sleep(0.1)
+        if out.exists() and len(list((out / ".claims").glob("*"))) == 2:
+            break
+    time.sleep(0.5)
+    p.send_signal(signal.SIGTERM)
+    p.wait(timeout=20)
+    assert p.returncode == 143 and not (out / ".lock").exists()
+    left = subprocess.run(["pgrep", "-f", str(fake)], capture_output=True, text=True).stdout.split()
+    assert left == [], "jobs still running after the launcher was stopped: %s" % left

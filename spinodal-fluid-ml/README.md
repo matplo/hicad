@@ -3,7 +3,7 @@
 Classifier work on **spinodal-fluid** events with OmniLearned and an all-particle point-cloud transformer. The generator
 (https://github.com/matplo/spinodal-fluid) stays free of classifier code; its HDF5 datasets are the interface.
 
-**Stage 2 (sensitivity gate for PET2 variants, GPU launcher): [STAGE2.md](STAGE2.md).**
+**Stage 2 (sensitivity gate for PET2 variants, GPU launcher) and stage 2b (physics tasks): [STAGE2.md](STAGE2.md).**
 
 **Plans:** [../spinodal-fluid-plans/05_omnilearned_test_plan.md](../spinodal-fluid-plans/05_omnilearned_test_plan.md) (OmniLearned, steps O0–O6) and
 [../spinodal-fluid-plans/04_point_cloud_classifier_design.md](../spinodal-fluid-plans/04_point_cloud_classifier_design.md) (own network and the common
@@ -49,7 +49,7 @@ spinodal-fluid-ml/
     learn.py         #   short training loops around omni-wflow's EventPET: per-event classifier and paired (Siamese) diagnostic
     metrics.py       #   per-fold AUC, bootstrap over initial states within folds, accuracy
   run_stage1.py      # tasks: unpaired | shuffled | paired | inject  (one JSON + out-of-fold score .npz per run)
-  run_stage2.py      # stage 2: sensitivity gate (injected-clump curve per PET2 variant) -> see STAGE2.md
+  run_stage2.py      # stage 2: sensitivity gate (injected-clump curve per PET2 variant); stage 2b: `physics` task -> see STAGE2.md
   summarize_stage2.py# stage-2 table and figure; scripts/stage2_node.sh runs a job list on one GPU node
   summarize_stage1.py# tables (markdown) and figures from the run JSONs
   configs/           # job lists of the executed stage-1 campaign
