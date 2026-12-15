@@ -154,9 +154,10 @@ def run_gate(a):
 # ------------------------------------------------------------------------------------------------ stage 2b: physics tasks
 def physics_rows(A, a):
     """(rows, y, state, sample, truth): label 1 = EoS a. ``--control parity``: one EoS (a), label = parity of the sample index."""
-    for e in (a.eos_a, a.eos_b):
-        if e not in io.EOS:
-            raise ValueError("unknown EoS %r (choose from %s)" % (e, sorted(io.EOS)))
+    present = set(np.unique(A.meta["eos_label"]).tolist())
+    for e in (a.eos_a, a.eos_b):   # short names (two_phase | maxwell | crossover) or any full dataset label, e.g. two_phase_Tcrossover
+        if io.EOS.get(e, e) not in present and not (a.control == "parity" and e == a.eos_b):
+            raise ValueError("unknown EoS %r (dataset labels: %s; short names: %s)" % (e, sorted(present), sorted(io.EOS)))
     if a.control == "parity":
         rows = A.select(eos=a.eos_a, eps_sw=a.eps_sw)
         y = physics.parity_labels(A.meta["sample"][rows])
@@ -164,7 +165,7 @@ def physics_rows(A, a):
         if a.eos_a == a.eos_b:
             raise ValueError("--eos-a and --eos-b must differ (use --control parity for the same-EoS label-null control)")
         rows = A.select(eos=[a.eos_a, a.eos_b], eps_sw=a.eps_sw)
-        y = (A.meta["eos_label"][rows] == io.EOS[a.eos_a]).astype(int)
+        y = (A.meta["eos_label"][rows] == io.EOS.get(a.eos_a, a.eos_a)).astype(int)
     st = A.meta["state_id"][rows]
     if a.states:
         u = np.unique(st)
@@ -311,7 +312,7 @@ def build_parser():
     p.add_argument("--max-samples", type=int, default=0, help="cap the number of Maxwell samples after state selection (0 = no cap)")
     p.add_argument("--control", default="signal", choices=["signal", "shuffled", "parity"],
                    help="shuffled: permuted training/validation labels; parity (physics): one EoS, label = parity of the sample index")
-    p.add_argument("--eos-a", default="two_phase", help="physics: class 1 (two_phase | maxwell | crossover)")
+    p.add_argument("--eos-a", default="two_phase", help="physics: class 1 (two_phase | maxwell | crossover, or any eos_label of the dataset)")
     p.add_argument("--eos-b", default="maxwell", help="physics: class 0")
     p.add_argument("--mode", default="unpaired", choices=["unpaired", "paired"], help="physics: per-sample classification or the Siamese pair diagnostic")
     p.add_argument("--pairs-per-state", type=int, default=10, help="physics paired: training/validation pairs per initial state (test: all K*K)")

@@ -369,3 +369,23 @@ def test_physics_job_list_is_consistent_and_ordered():
     assert len([a for a in parsed if a.control == "parity"]) == 1
     n, nodeh, _ = E.estimate(path)
     assert n == 29 and re.search(r"Estimated cost: %.1f node-hours" % nodeh, path.read_text())
+
+
+def test_physics_rows_accept_full_dataset_labels():
+    """The 2x2 sampling-table test uses labels such as two_phase_Tcrossover: they must be selectable next to the short names."""
+    import types
+    sys.path.insert(0, str(ROOT))
+    import run_stage2
+    lab = np.array(["table_two_phase"] * 4 + ["two_phase_Tcrossover"] * 4)
+    meta = dict(eos_label=lab, eps_sw=np.full(8, 4.0), state_id=np.repeat([0, 1], 4) % 2, sample=np.tile([0, 1], 4), truth_enh7=np.ones(8))
+
+    class A:
+        pass
+    A.meta = meta
+    A.select = lambda self=None, eos=None, eps_sw=None: np.nonzero(np.isin(lab, [run_stage2.io.EOS.get(e, e) for e in np.atleast_1d(eos)]))[0]
+    a = types.SimpleNamespace(eos_a="two_phase_Tcrossover", eos_b="two_phase", control="signal", eps_sw=4.0, states=0)
+    rows, y = run_stage2.physics_rows(A, a)[:2]
+    assert len(rows) == 8 and y.sum() == 4 and (y == (lab[rows] == "two_phase_Tcrossover")).all()
+    a.eos_a = "no_such_label"
+    with pytest.raises(ValueError, match="unknown EoS"):
+        run_stage2.physics_rows(A, a)
