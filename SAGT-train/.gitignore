@@ -1,0 +1,10 @@
+data/
+runs/
+*.h5
+*.hdf5
+*.npz
+*.pt
+*.ckpt
+__pycache__/
+.pytest_cache/
+*.pyc
