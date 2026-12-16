@@ -374,7 +374,6 @@ def test_physics_job_list_is_consistent_and_ordered():
 def test_physics_rows_accept_full_dataset_labels():
     """The 2x2 sampling-table test uses labels such as two_phase_Tcrossover: they must be selectable next to the short names."""
     import types
-    sys.path.insert(0, str(ROOT))
     import run_stage2
     lab = np.array(["table_two_phase"] * 4 + ["two_phase_Tcrossover"] * 4)
     meta = dict(eos_label=lab, eps_sw=np.full(8, 4.0), state_id=np.repeat([0, 1], 4) % 2, sample=np.tile([0, 1], 4), truth_enh7=np.ones(8))
@@ -388,4 +387,7 @@ def test_physics_rows_accept_full_dataset_labels():
     assert len(rows) == 8 and y.sum() == 4 and (y == (lab[rows] == "two_phase_Tcrossover")).all()
     a.eos_a = "no_such_label"
     with pytest.raises(ValueError, match="unknown EoS"):
+        run_stage2.physics_rows(A, a)
+    a.eos_a, a.eos_b = "two_phase", "table_two_phase"   # aliases of one dataset label must be rejected, not run as a one-class task
+    with pytest.raises(ValueError, match="resolve to the same dataset label"):
         run_stage2.physics_rows(A, a)

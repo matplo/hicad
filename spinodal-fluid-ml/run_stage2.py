@@ -155,6 +155,7 @@ def run_gate(a):
 def physics_rows(A, a):
     """(rows, y, state, sample, truth): label 1 = EoS a. ``--control parity``: one EoS (a), label = parity of the sample index."""
     present = set(np.unique(A.meta["eos_label"]).tolist())
+    lab_a, lab_b = io.EOS.get(a.eos_a, a.eos_a), io.EOS.get(a.eos_b, a.eos_b)   # resolved dataset labels (short names are aliases)
     for e in (a.eos_a, a.eos_b):   # short names (two_phase | maxwell | crossover) or any full dataset label, e.g. two_phase_Tcrossover
         if io.EOS.get(e, e) not in present and not (a.control == "parity" and e == a.eos_b):
             raise ValueError("unknown EoS %r (dataset labels: %s; short names: %s)" % (e, sorted(present), sorted(io.EOS)))
@@ -162,10 +163,10 @@ def physics_rows(A, a):
         rows = A.select(eos=a.eos_a, eps_sw=a.eps_sw)
         y = physics.parity_labels(A.meta["sample"][rows])
     else:
-        if a.eos_a == a.eos_b:
-            raise ValueError("--eos-a and --eos-b must differ (use --control parity for the same-EoS label-null control)")
-        rows = A.select(eos=[a.eos_a, a.eos_b], eps_sw=a.eps_sw)
-        y = (A.meta["eos_label"][rows] == io.EOS.get(a.eos_a, a.eos_a)).astype(int)
+        if lab_a == lab_b:
+            raise ValueError("--eos-a and --eos-b resolve to the same dataset label %r (use --control parity for the same-EoS label-null control)" % lab_a)
+        rows = A.select(eos=[lab_a, lab_b], eps_sw=a.eps_sw)
+        y = (A.meta["eos_label"][rows] == lab_a).astype(int)
     st = A.meta["state_id"][rows]
     if a.states:
         u = np.unique(st)
